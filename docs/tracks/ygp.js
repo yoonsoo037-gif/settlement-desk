@@ -117,11 +117,11 @@ var YGP = (function () {
       var md = p.kind === 'md';
       aoa.push([md ? +l.proj : '_', +P.dept, String(P.account), null, null, 'KRW', 1, null, l.amt, +P.vendor, null, memo(p, l), null, null, null, null, null, null,
         md ? +l.grp : '_', md ? +l.art : +P.artist,
-        // 관리항목1·2: MD는 날짜(yyyy-mm-dd 서식), 응원봉은 8자리 숫자(20260901) — 각 실제 AR 파일 표기 그대로
-        md ? serial(start) : +start.replace(/-/g, ''), md ? serial(end) : +end.replace(/-/g, ''), 'KR', null, null, null, null, null]);
+        // 관리항목1·2: MD·응원봉 모두 날짜 값 + yyyy-mm-dd 서식으로 통일 (응원봉 8자리 숫자 → 0000.00.00로 보여 문의 발생, 26.12)
+        serial(start), serial(end), 'KR', null, null, null, null, null]);
     });
     var ws = XLSX.utils.aoa_to_sheet(aoa);
-    if (p.kind === 'md') for (var ri = 3; ri < aoa.length; ri++) [20, 21].forEach(function (ci) { var c = ws[XLSX.utils.encode_cell({ r: ri, c: ci })]; if (c && c.t === 'n') c.z = 'yyyy-mm-dd'; });
+    for (var ri = 3; ri < aoa.length; ri++) [20, 21].forEach(function (ci) { var c = ws[XLSX.utils.encode_cell({ r: ri, c: ci })]; if (c && c.t === 'n') c.z = 'yyyy-mm-dd'; });
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'AR거래내역엑셀업로드 List');
     return { wb: wb, rows: aoa.slice(3) };
@@ -245,7 +245,7 @@ function mount(ctx) {
     '<li><b>빅뱅 제외</b>: YGP-빅뱅 마스터 계약 날인 전까지 모든 품의·ERP는 빅뱅 제외 기준. 원본(빅뱅 포함)과 빅뱅 제외본을 함께 올리면 "원본 − 빅뱅 행 = 제외본"을 발행내역·아티스트별로 대조합니다. 원본만 있으면 빅뱅 행을 빼서 계산합니다.</li>' +
     '<li><b>금액</b>: 정산서 "① YG ENT 발행내역"의 공급가액·세액·합계(빅뱅 제외). 세액은 아티스트별 반올림 합이라 정확히 10%가 아닐 수 있습니다.</li>' +
     '<li><b>ERP 줄</b>: "② 아티스트별 - 가수" 공급가액 = 대변금액. MD는 매핑표 순서·코드(원본 "BABYMONSTER" = ERP "BABYMONSTER_라미제외" 6인, "BABYMONSTER(라미포함)" = ERP "BABYMONSTER" 7인), 응원봉은 원본 순서·프로젝트 "_"·트레저 → "트레저(10인)". 0원 행 제외.</li>' +
-    '<li><b>관리항목1·2</b>: 정산월 1일~말일 (MD 날짜 서식 / 응원봉 8자리 숫자).</li></ol></details></div>' +
+    '<li><b>관리항목1·2</b>: 정산월 1일~말일, 날짜 서식 0000-00-00 (MD·응원봉 공통).</li></ol></details></div>' +
     '<div class="tabpanel" id="p-pum" hidden>' + kinds.map(function (k) {
       return sec(k, '<div class="block chk"><header><h3>결재 전 체크 — 결재 라인 · 첨부파일 · 관련문서</h3><button class="btn sm" data-copy="chk-' + k + '">전체 복사</button></header><div class="body"><dl class="kv" id="pChk-' + k + '"></dl></div></div>' +
         '<div class="allcopy"><button class="btn primary" data-copy="all-' + k + '">본문 전체 복사</button></div>' +

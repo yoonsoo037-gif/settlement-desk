@@ -207,6 +207,15 @@ function mount(ctx) {
     var qLab = R.y2 + '년 ' + Q.q + '분기', qShort = Q.y + '.' + Q.q + 'Q';
     var saved = (ctx.data.saved || {})['GAME ' + qShort], flags = R.flags.slice();
     if (saved) flags.push({ level: 'ok', text: qShort + '은 ' + (saved.savedAt || '') + ' 확정 저장된 기록이 있습니다 (' + fmt(saved.supply) + '원)' });
+    // 음원 매출 = YG가 테이크원에 지급한 THE GIRLS 음원 매입(공급가액)이 그대로 들어와야 한다 (26.2Q 206,183원 → 7월, 26.3Q 1,469,745원 → 9월 수정본)
+    // 매입 기록 = THEGIRLS_확정 탭 "TK ..." 행 (THE GIRLS · 테이크원 메뉴 "확정 저장"). 기록과 다르면 정산서 음원 금액이 틀렸을 가능성
+    var tk = Object.keys(ctx.data.saved || {}).filter(function (k) { return /^TK /.test(k); }).map(function (k) { return { label: k.slice(3), supply: ctx.data.saved[k].supply }; });
+    if (tk.length) Q.months.forEach(function (r) {
+      var music = Math.round((P.comp[r.ym] || {})['음원 매출'] || 0); if (!music) return;
+      var hit = tk.filter(function (t) { return Math.abs(t.supply - music) < 1; })[0];
+      flags.push(hit ? { level: 'ok', text: r.ym + ' 음원 매출 ' + fmt(music) + '원 = YG가 지급한 테이크원 음원 매입(' + hit.label + ') 공급가액과 일치' }
+        : { level: 'warn', text: r.ym + ' 음원 매출 ' + fmt(music) + '원이 YG가 지급한 테이크원 음원 매입 공급가액(' + tk.map(function (t) { return t.label + ' ' + fmt(t.supply) + '원'; }).join(', ') + ')과 다릅니다 — 테이크원에 음원 금액 확인 요청 (26.3Q: 원본 1,081,938원 → 수정본 1,469,745원으로 정정된 사례)' });
+    });
     $('tiles').innerHTML = [['정산 분기', qShort], ['순매출 합계', fmt(R.net) + '원'], ['공급가액 (YG 23%)', fmt(R.supply) + '원'], ['부가세', fmt(R.vat) + '원'], ['총금액', fmt(R.total) + '원']]
       .map(function (t) { return '<div class="tile"><span>' + esc(t[0]) + '</span><b>' + esc(t[1]) + '</b></div>'; }).join('');
     var st = statusHtml(flags); $('statusLine').className = st.cls; $('statusLine').innerHTML = st.html;

@@ -331,7 +331,8 @@
       var st = S.rows.filter(function (r) { return r.sel && (r.st === 'straddle' || r.st === 'unknown'); });
       if (st.length) fl.push({ level: 'warn', text: '판매 기간이 걸치거나 판단이 어려운 행 ' + st.length + '건을 포함했습니다 — 회계팀 확인 후 체크를 조정하세요' });
       if (R.net < 0) fl.push({ level: 'bad', text: '실매출이 음수입니다 — 정정(마이너스) 행이 포함됐는지 확인하세요' });
-      if (!R.sel.length) fl.push(cnt('settled') && cnt('settled') + cnt('adsense') === S.rows.length ? { level: 'warn', text: '이 파일의 행은 모두 이전 회차에 정산했습니다 — 새로 정산할 행이 없습니다 (회계팀 최신 데이터인지 확인)' } : { level: 'bad', text: '정산 대상 행이 없습니다' });
+      // 판매월 기준(계약 종료) 이전 귀속 매출이 새로 없으면 이번 분기는 매입·23% 정산서 요청 자체가 필요 없다
+      if (!R.sel.length) fl.push(cnt('settled') + cnt('adsense') + cnt('after') === S.rows.length ? { level: 'ok', text: '판매월 ' + (T.cutoff || '2026-05') + ' 이전 귀속분 중 새로 정산할 음원 매출이 없습니다 → 이번 분기는 테이크원 매입·23% 수익배분 정산서 요청 불필요 (캘린더에서 완료 체크)' } : { level: 'bad', text: '정산 대상 행이 없습니다 — 판매 기간을 판단할 수 없는 행이 있는지 확인하세요' });
       var sh = statusHtml(fl); $('statusLine').className = sh.cls; $('statusLine').innerHTML = sh.html; $('flags').innerHTML = flagsHtml(fl);
       var stLabel = { ok: '대상', straddle: '기간 걸침', unknown: '기간 불명', settled: '기정산', adsense: '애드센스', after: '종료 후' };
       $('rowTable').innerHTML = '<tr><th></th><th>회계일자</th><th>적요</th><th>거래처</th><th class="n">매출</th><th class="n">원천세</th><th>판매기간</th><th>구분</th></tr>' +
@@ -345,7 +346,8 @@
       $('sheetTable').innerHTML = tableHtml(TABLES.sheet);
       TXT.mail = (T.contact ? T.contact + ' 님, 안녕하세요.\n' : '안녕하세요.\n') + 'YG엔터테인먼트 광고IP사업팀입니다.\n\n블랙핑크더게임 OST "THE GIRLS" ' + label + ' 음원 로열티 수익 배분 정산서를 첨부드립니다.\n' +
         '- 매출 기간 : ' + salesText + '\n- 총 매출액(원천세 제외) : ' + fmt(R.net) + '원\n- 수익배분율 : ' + rate + '\n- 정산금액 : ' + fmt(R.supply) + '원 (VAT 별도 ' + fmt(R.vat) + '원 / 합계 ' + fmt(R.gross) + '원)\n\n' +
-        '첨부 정산서 기준으로 세금계산서 발행 부탁드립니다.\n(품목: BPTG \'THE GIRLS\' (' + label + ') 음원 매출, 공급가액 ' + fmt(R.supply) + '원, 세액 ' + fmt(R.vat) + '원)\n\n감사합니다.';
+        '첨부 정산서 기준으로 세금계산서 발행 부탁드립니다.\n(품목: BPTG \'THE GIRLS\' (' + label + ') 음원 매출, 공급가액 ' + fmt(R.supply) + '원, 세액 ' + fmt(R.vat) + '원)\n\n' +
+        '또한 BPTG 정기 정산이 26년 9월분으로 종료되었으므로, 위 음원 매출(공급가액 ' + fmt(R.supply) + '원)에 대한 BPTG 수익배분(' + Math.round((T.reshareRate || 0.23) * 100) + '%, ' + fmt(Math.round(R.supply * (T.reshareRate || 0.23))) + '원) 정산서와 공문도 함께 전달 부탁드립니다.\n(26년 3분기분은 9월 정산서 "음원 매출"에 반영해 주신 방식과 동일)\n\n감사합니다.';
       $('pMail').textContent = TXT.mail;
 
       // 품의
@@ -367,13 +369,14 @@
       if ((CFG.BPTG || {}).relatedDoc) chk.push(['관련문서 2', CFG.BPTG.relatedDoc]);
       TXT.chk = chk.map(function (x) { return x[0] + '\t' + x[1]; }).join('\n'); $('pChk').innerHTML = kv(chk, 'chk');
       $('pBasic').innerHTML = kv(basic, 'basic'); TXT.basic = basic.map(function (x) { return x[0] + '\t' + x[1]; }).join('\n');
-      var re = Math.round(R.gross * (T.reshareRate || 0.23));
+      // 23% 재쉐어 기준 = 공급가액(VAT 제외): 테이크원이 YG 지급 공급가액을 BPTG 음원 매출로 잡음 (25.4Q~26.2Q 206,183원 → 26.7월 음원 매출, 26.3Q 1,469,745원 → 26.9월 수정 정산서)
+      var re = Math.round(R.supply * (T.reshareRate || 0.23));
       TXT.detail = '1. 내용 : 블랙핑크더게임 OST "THE GIRLS" ' + R.rangeText.replace(' ~ ', '~') + ' 음원 로열티 정산(' + (T.detailName || T.name || '') + ')\n\n2. 기간 : ' + R.rangeText + '\n' +
         '※ BPTG 계약기간 종료로 인해 해당 정산 이후 판매월 기준 ' + (T.cutoffText || '') + ' 내 데이터만 추가 정산 예정\n\n' +
         '3. 매입금액(VAT제외, 원천징수전) : ' + fmt(R.supply) + ' 원\n\n4. 지급예정일(카드번호) : 품의 결재 후 자금집행일\n\n5. 상세내역 :\n\n' +
         // 상세내역 들여쓰기·줄바꿈은 기존 매입품의(우희호 님 작성분) 본문 그대로
         '    - 총 매출 : ' + fmt(R.net) + '원(원천세 제외)\n\n    - 총 정산액 : ' + fmt(R.gross) + '원 (VAT 포함)\n\n    - YG X 테이크원 체결 부속합의서 근거 음원 순매출 ' + rate + ' 쉐어' +
-        (reshare ? '\n\n    - 해당 음원 매출 지급분은 게임 "총 매출"에 포함 예정으로, 추후 테이크원 → YG 분기별 정산 시\n      재차 ' + Math.round((T.reshareRate || 0.23) * 100) + '% 매출 YG에 쉐어 예정\n\n      * 본 정산액 ' + fmt(R.gross) + '원의 ' + Math.round((T.reshareRate || 0.23) * 100) + '%인 약 ' + (re >= 10000 ? Math.round(re / 10000) + '만원' : fmt(re) + '원') + ' 예상' : '') +
+        (reshare ? '\n\n    - 해당 음원 매출 지급분(공급가액)은 테이크원 BPTG 매출의 "음원 매출"로 반영되어, 테이크원 → YG 수익배분 정산 시\n      재차 ' + Math.round((T.reshareRate || 0.23) * 100) + '% 매출 YG에 쉐어 예정 (BPTG 정기 정산은 26.9월분으로 종료되어 별도 정산서 수령 예정)\n\n      * 본 정산 공급가액 ' + fmt(R.supply) + '원의 ' + Math.round((T.reshareRate || 0.23) * 100) + '%인 약 ' + (re >= 10000 ? Math.round(re / 10000) + '만원' : fmt(re) + '원') + ' 예상' : '') +
         (I.endNote ? '\n\n    ※ 본 정산을 끝으로 테이크원 측에 배분되는 THE GIRLS 음원 로열티 수익은 없습니다.' : '') +
         (I.note ? '\n\n    ※ ' + I.note : '') +
         '\n\n6. 첨부파일 :\n- 음원 매출 데이터 1부.\n- 세금계산서 1부.\n\n7. 지급처 정보(원화)';
@@ -534,7 +537,13 @@
       var ex = S.merchExtras || ((CFG.MERCH || {})[hf.y + 'H' + hf.h] || {}).extras || [];
       if (ex.length) fl.push({ level: 'ok', text: '리유저블백·하트쿠션은 작가 OST MERCH에서 제외 (' + ex.map(function (x) { return x.item + ' 총이익 ' + fmt(x.net); }).join(', ') + ') — 24.2H 매입품의 기준: 두 품목 판매가 있었어도 OST 패키지만 반영' });
       if (R.merch.net && S.merchNote) fl.push({ level: 'ok', text: 'OST MERCH 제조원가 제외 매출 ' + fmt(R.merch.net) + '원 — ' + S.merchNote });
-      if (!R.merch.net) fl.push({ level: 'warn', text: 'OST MERCH 금액이 비어 있습니다 — 정산 탭에서 테이크원 MD 관련 수불부(반기 마지막 달)를 올리면 자동으로 채워집니다' });
+      // OST MERCH 데이터는 테이크원 BPTG 정산서(MD 관련 수불부) 기준 — 게임·MD 서비스 종료(TAKEONE.serviceEnd, 26.8.31) 이후 반기는 MERCH 매출 없음
+      var svcEnd = (CFG.TAKEONE || {}).serviceEnd || '';
+      if (svcEnd && hf.from > svcEnd) fl.push(R.merch.net ? { level: 'warn', text: 'BPTG 서비스 종료(' + svcEnd + ') 이후 반기인데 OST MERCH 금액이 입력돼 있습니다 — 테이크원 MD 매출이 실제로 있었는지 확인하세요' } : { level: 'ok', text: 'BPTG 서비스 종료(' + svcEnd + ') 이후 반기라 OST MERCH는 없습니다 (0원) — 음원 매출만 정산' });
+      else {
+        if (svcEnd && hf.from <= svcEnd && hf.to > svcEnd) fl.push({ level: 'ok', text: 'BPTG 서비스가 ' + svcEnd + '에 종료되어 이번 반기 OST MERCH는 종료일까지(테이크원 MD 관련 수불부 ' + svcEnd.replace(/-/g, '.') + ' 기준)가 마지막입니다' });
+        if (!R.merch.net) fl.push({ level: 'warn', text: 'OST MERCH 금액이 비어 있습니다 — 정산 탭에서 테이크원 MD 관련 수불부(반기 마지막 달)를 올리면 자동으로 채워집니다' });
+      }
       if (!R.sel.length) fl.push({ level: 'bad', text: '반기 안의 음원 매출 행이 없습니다 — 회계팀 최신 데이터를 올렸는지 확인하세요' });
       var lastD = R.sel.length ? R.sel[R.sel.length - 1].d : '';
       if (R.sel.length && lastD < TG.addMonths(hf.to.slice(0, 7), 0) + '-01') fl.push({ level: 'warn', text: '반기 마지막 달 회계 데이터가 아직 없습니다 (최종 회계일자 ' + lastD + ') — 반기 결산 데이터 수령 후 확정하세요' });
